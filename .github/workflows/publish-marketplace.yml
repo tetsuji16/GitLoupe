@@ -1,12 +1,12 @@
 name: Publish to VS Code Marketplace
 
-# Publish on every push to main. The version-gate that previously only
-# published when package.json's version changed was the root cause of GitLoupe
-# never reaching the Marketplace: a CI failure (or a subsequent non-versioning
-# fix commit) left the publish step skipped, and no run ever actually called
-# `vsce publish`. We now always attempt the publish so a real failure (taken
-# name, expired PAT, etc.) is surfaced instead of silently skipped. Re-running
-# `vsce publish` for an already-published version is a harmless no-op error.
+# Runs on every push to main, but only publishes when package.json's version
+# is not yet on the Marketplace. `vsce publish --skip-duplicate` asks the
+# Marketplace itself whether the version exists, so a push that does not bump
+# the version finishes green instead of failing with "already exists", and a
+# version that never reached the Marketplace (for example after a failed run)
+# is still published on the next push. A real failure (taken name, expired
+# PAT, etc.) still fails the job.
 on:
   push:
     branches: [main]
@@ -23,7 +23,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
       - uses: actions/setup-node@v7
@@ -34,10 +34,10 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
-      - name: Publish ${{ steps.version.outputs.current }}
+      - name: Publish if this version is new
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: |
           version="$(node -p "require('./package.json').version")"
-          echo "Publishing tetsuji16.gitloupe-explorer@${version}"
-          npx vsce publish --no-dependencies --readme-path README.marketplace.md --pat "$VSCE_PAT"
+          echo "Publishing tetsuji16.gitloupe-explorer@${version} (skipped if already on the Marketplace)"
+          npx vsce publish --skip-duplicate --no-dependencies --readme-path README.marketplace.md --pat "$VSCE_PAT"
