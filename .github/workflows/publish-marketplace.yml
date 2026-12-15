@@ -7,6 +7,10 @@ name: Publish to VS Code Marketplace
 # version that never reached the Marketplace (for example after a failed run)
 # is still published on the next push. A real failure (taken name, expired
 # PAT, etc.) still fails the job.
+#
+# After a successful publish from main, the job also creates the git tag
+# v<version> and a GitHub release (notes taken from that version's CHANGELOG
+# section, with the .vsix attached) unless that release already exists.
 on:
   push:
     branches: [main]
@@ -22,6 +26,8 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,3 +47,27 @@ jobs:
           version="$(node -p "require('./package.json').version")"
           echo "Publishing tetsuji16.gitloupe-explorer@${version} (skipped if already on the Marketplace)"
           npx vsce publish --skip-duplicate --no-dependencies --readme-path README.marketplace.md --pat "$VSCE_PAT"
+      - name: Package .vsix for the GitHub release
+        if: github.ref == 'refs/heads/main'
+        run: npx vsce package --no-dependencies --readme-path README.marketplace.md
+      - name: Create tag and GitHub release if missing
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          tag="v${version}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release ${tag} already exists; nothing to do."
+            exit 0
+          fi
+          awk -v v="$version" '$0 == "## " v {found=1; next} /^## / && found {exit} found' CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "CHANGELOG.md has no section for ${version}" >&2
+            exit 1
+          fi
+          gh release create "$tag" "gitloupe-explorer-${version}.vsix" \
+            --target "$GITHUB_SHA" \
+            --title "$tag" \
+            --notes-file release-notes.md
