@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.6
+
+### Fixed
+
+- CI's security audit passes again: updated `@azure/msal-node` (pulled in by `@vscode/vsce`) to a release without the high-severity advisory GHSA-xcx6-jx8p-x3h5.
+- The Marketplace publish workflow no longer fails on pushes that do not change the version. It now uses `vsce publish --skip-duplicate`, so it publishes only when the version in `package.json` is not yet on the Marketplace.
+
 ## 0.4.5
 
 ### Changed
